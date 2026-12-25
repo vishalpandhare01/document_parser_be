@@ -68,6 +68,11 @@ celerybeat.pid
 uploads/
 media/
 
+# Vector stores / FAISS indexes
+*.index
+*.faiss
+faiss_index/
+
 # Temporary files
 tmp/
 temp/

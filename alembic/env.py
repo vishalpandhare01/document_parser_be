@@ -5,7 +5,7 @@ from sqlalchemy import pool
 from config.config import database_url
 from alembic import context
 from config.database import Base
-from backend.app.document_parser.model.document_model import Item  # noqa: F401
+from app.document_parser.model.document_model import Item  ,FileDetail
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
