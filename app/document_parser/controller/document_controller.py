@@ -1,10 +1,10 @@
-from fastapi import Depends , HTTPException , UploadFile, File
+from fastapi import Depends, HTTPException, UploadFile, File, Query
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from config.database import get_db
 from app.document_parser.model.document_model import FileDetail
 from app.document_parser.schema.document_schema import (
-    ChatRequest ,
+    ChatRequest,
     ChatResponse
 )
 from pathlib import Path
@@ -14,6 +14,35 @@ from app.ollama_llm.index import generate_response, ingest_file_embeddings
 
 
 storage = LocalStorage()
+
+
+async def list_files_controller(
+    search: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    query = db.query(FileDetail)
+    if search:
+        query = query.filter(FileDetail.file_name.ilike(f"%{search}%"))
+    return query.order_by(FileDetail.created_at.desc()).all()
+
+
+async def delete_file_controller(
+    file_id: str,
+    db: Session = Depends(get_db),
+):
+    db_file = db.query(FileDetail).filter(FileDetail.id == file_id).first()
+    if not db_file:
+        raise HTTPException(status_code=404, detail="File Not Found")
+
+    storage_key = db_file.storage_key
+    try:
+        db.delete(db_file)
+        db.commit()
+        await storage.delete(storage_key)
+        return {"deleted": True, "id": file_id}
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Failed to delete file")
 
 
 async def upload_file_controller(
