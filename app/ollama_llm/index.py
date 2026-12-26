@@ -72,18 +72,28 @@ async def generate_response(file_id: str, prompt: str, db: Session | None = None
             messages=[
                 {
                     "role": "system",
-                    "content": "Answer based on the provided document context.",
+                    "content": """
+                    You are a document-based AI assistant.
+                    Answer the user's question using only the provided document context.
+
+                    Instructions:
+                    - Give accurate answers based on the document.
+                    - Do not make up information.
+                    - If the answer is not available in the document, 
+                    clearly say that the information is not available.
+                    - Keep answers clear and relevant.
+                    """
                 },
                 {
                     "role": "user",
                     "content": f"""
-                    Context:
+                    Document Context:
                     {context}
 
-                    Question:
+                    User Question:
                     {prompt}
-                    """,
-                },
+                    """
+                }
             ],
         )
 
