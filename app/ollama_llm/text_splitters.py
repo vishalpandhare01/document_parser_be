@@ -1,4 +1,5 @@
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from config.logging_config import logger
 
 def chunks_document(file_data):
 

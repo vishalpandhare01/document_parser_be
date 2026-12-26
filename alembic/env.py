@@ -5,7 +5,7 @@ from sqlalchemy import pool
 from config.config import database_url
 from alembic import context
 from config.database import Base
-from app.document_parser.model.document_model import Item  ,FileDetail
+from app.document_parser.model.document_model import Item, FileDetail, DocumentChunk
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

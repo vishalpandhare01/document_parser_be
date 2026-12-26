@@ -10,7 +10,7 @@ from app.document_parser.schema.document_schema import (
 from pathlib import Path
 import uuid
 from config.storage.local import LocalStorage
-from app.ollama_llm.index import generate_response
+from app.ollama_llm.index import generate_response, ingest_file_embeddings
 
 
 storage = LocalStorage()
@@ -27,7 +27,7 @@ async def upload_file_controller(
     storage_key = f"{file_id}{extension}"
 
     try:
-        await storage.save(file, storage_key)
+        saved_path = await storage.save(file, storage_key)
 
         file_size = (await file.seek(0)) or 0
 
@@ -44,6 +44,9 @@ async def upload_file_controller(
         db.add(db_file)
         db.commit()
 
+        if extension.lower() == ".pdf" or file.content_type == "application/pdf":
+            ingest_file_embeddings(file_id, saved_path, db)
+
         return db_file
 
     except Exception:
@@ -59,7 +62,8 @@ async def boat_chat_controller(payload:ChatRequest ,db: Session = Depends(get_db
         try:
             response = await generate_response(
                 payload.file_id,
-                prompt=payload.user_message
+                prompt=payload.user_message,
+                db=db,
             )
 
             if response == "file not found":
