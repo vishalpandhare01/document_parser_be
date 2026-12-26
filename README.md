@@ -1,17 +1,17 @@
 # Backend API
 
-A FastAPI backend service for document upload, parsing, and Retrieval-Augmented Generation (RAG) chat powered by Ollama, FAISS, SQLAlchemy ORM, Pydantic v2, and Alembic migrations.
+A FastAPI backend service for document upload, parsing, and Retrieval-Augmented Generation (RAG) chat powered by Ollama, pgvector, SQLAlchemy ORM, Pydantic v2, and Alembic migrations.
 
 ## Tech Stack
 
 - **Framework:** FastAPI
 - **ASGI Server:** Uvicorn
-- **ORM & Database:** SQLAlchemy 2.0, PostgreSQL
+- **ORM & Database:** SQLAlchemy 2.0, PostgreSQL with `pgvector`
 - **Migrations:** Alembic
 - **Validation & Settings:** Pydantic v2, `pydantic-settings`, `python-dotenv`
 - **LLM & Embeddings:** Ollama (`ollama`)
-- **Vector Search:** FAISS (`faiss`)
-- **Document Processing:** PyMuPDF (`fitz`), `pypdf`, `python-docx`, `langchain-text-splitters`, `aiofiles`, `numpy`
+- **Vector Search:** pgvector (`pgvector`, HNSW cosine similarity index)
+- **Document Processing:** PyMuPDF (`fitz`), `langchain-text-splitters`, `aiofiles`, `numpy`
 
 ## Project Structure
 
@@ -21,6 +21,7 @@ backend/
 │   ├── versions/
 │   │   ├── 56822ad3fdc1_create_items_table.py
 │   │   ├── 76d314578a2f_file_details_added.py
+│   │   ├── a1b2c3d4e5f6_add_document_chunks_pgvector.py
 │   │   └── edb3b5ca3796_merge_migrations.py
 │   ├── env.py
 │   ├── script.py.mako
@@ -38,9 +39,9 @@ backend/
 │   │   └── utlis/
 │   │       └── file_extractor.py
 │   ├── ollama_llm/
+│   │   ├── gen_context.py
 │   │   ├── gen_embbedings.py
 │   │   ├── index.py
-│   │   ├── store_faiss.py
 │   │   └── text_splitters.py
 │   ├── __init__.py
 │   └── main.py
@@ -51,6 +52,7 @@ backend/
 │   ├── __init__.py
 │   ├── config.py
 │   ├── database.py
+│   ├── logging_config.py
 │   └── settings.py
 ├── alembic.ini
 └── README.md
@@ -59,7 +61,7 @@ backend/
 ## Prerequisites
 
 - Python 3.10+
-- PostgreSQL
+- PostgreSQL with the [`pgvector`](https://github.com/pgvector/pgvector) extension available (enabled automatically via `CREATE EXTENSION IF NOT EXISTS vector` during migrations)
 - [Ollama](https://ollama.com/) running locally with your chosen embedding and chat models pulled (for example: `ollama pull all-minilm` and `ollama pull qwen2.5-coder:1.5b-base`)
 
 ## Getting Started
@@ -78,6 +80,7 @@ Create a `.env` file in `backend/` with the following variables:
 | --- | :---: | --- | --- |
 | `DATABASE_URL` | Yes | — | SQLAlchemy database connection string |
 | `EMBEDDING_OLLAMA_MODEL` | Yes | — | Ollama model used for generating embeddings (e.g. `all-minilm`) |
+| `EMBEDDING_DIMENSION` | No | `384` | Vector dimension matching your embedding model (used by `pgvector`) |
 | `CHAT_OLLAMA_MODEL` | Yes | — | Ollama model used for chat responses (e.g. `qwen2.5-coder:1.5b-base`) |
 | `APP_NAME` | No | `None` | Application name |
 | `DEBUG` | No | `None` | Debug mode flag |
@@ -95,6 +98,7 @@ DEBUG=True
 SECRET_KEY="change-me"
 DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/aiml_db
 EMBEDDING_OLLAMA_MODEL=all-minilm
+EMBEDDING_DIMENSION=384
 CHAT_OLLAMA_MODEL=qwen2.5-coder:1.5b-base
 ```
 
@@ -134,8 +138,8 @@ Once running, interactive API documentation is available at:
 | Method | Path | Description | Request | Response |
 | --- | --- | --- | --- | --- |
 | `GET` | `/` | Root health/welcome endpoint | — | `200 OK` `{"message": "Hello World"}` |
-| `POST` | `/files/` | Upload a document to local storage (`uploads/`) and save metadata | `multipart/form-data` (`file`) | `201 Created` `FileResponse` |
-| `POST` | `/chat/` | Ask a question against an uploaded PDF document using Ollama + FAISS | `{"file_id": "uuid", "user_message": "string"}` | `200 OK` `{"id": 1, "bot_message": "string"}` |
+| `POST` | `/files/` | Upload a document to local storage (`uploads/`), save metadata, and index PDF chunks into `pgvector` | `multipart/form-data` (`file`) | `201 Created` `FileResponse` |
+| `POST` | `/chat/` | Ask a question against an uploaded PDF document using Ollama + `pgvector` | `{"file_id": "uuid", "user_message": "string"}` | `200 OK` `{"id": 1, "bot_message": "string"}` |
 
 ### Example Requests
 
@@ -161,7 +165,7 @@ curl -X POST http://localhost:8000/chat/ \
 Before autogenerating a migration for a new SQLAlchemy model, import it in [`alembic/env.py`](alembic/env.py) so that Alembic detects it via `Base.metadata`:
 
 ```python
-from app.document_parser.model.document_model import Item, FileDetail  # noqa: F401
+from app.document_parser.model.document_model import Item, FileDetail, DocumentChunk
 ```
 
 ### Creating and Applying Migrations
